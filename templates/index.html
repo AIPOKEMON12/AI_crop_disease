@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI-Driven Crop Disease Prediction</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: "Poppins", sans-serif;
+      background: linear-gradient(135deg, #a8e063, #56ab2f);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      color: #333;
+    }
+    .container {
+      background: #ffffff;
+      padding: 28px 22px;
+      border-radius: 18px;
+      width: 90%;
+      max-width: 520px;
+      box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+      text-align: center;
+    }
+    .upload-area { border: 2px dashed #81c784; border-radius: 12px; padding: 18px; background: #f9fff7; }
+    .upload-area input { display: none; }
+    .upload-area label { color: #388e3c; cursor: pointer; font-weight:600; }
+    #preview { margin-top: 14px; max-width: 220px; display: none; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+    button { background: #43a047; color: white; border: none; padding: 10px 16px; margin-top: 14px; border-radius: 8px; cursor:pointer; }
+    button.secondary { background: #fff; color:#43a047; border:1px solid #43a047; margin-left:8px; }
+    .result-box { display: none; background: #e8f5e9; padding: 15px; border-radius: 10px; margin-top: 16px; font-weight: 500; text-align:left; }
+    #chatContainer { display: none; margin-top: 18px; background: #f4fff2; padding: 12px; border-radius: 12px; border: 1px solid #a5d6a7; text-align: left; }
+    #chatBox { height: 180px; overflow-y: auto; background:white; padding:10px; border-radius:8px; border:1px solid #ccc; margin-bottom:10px; font-size:14px; }
+    .msg { margin-bottom:8px; }
+    .msg.user { text-align:right; }
+    .msg.bot { text-align:left; color:#0b6623; }
+    .status { margin-top:8px; color:#666; font-size:13px; }
+    .controls { display:flex; gap:8px; align-items:center; margin-top:6px; }
+    input[type="text"] { padding:6px; width:60%; border-radius:6px; border:1px solid #ddd; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1 style="margin-bottom:6px">🌱 AI-Driven Crop Disease Prediction</h1>
+    <p style="margin-top:0; color:#2e7d32; font-weight:600;">Upload a leaf image to get a diagnosis</p>
+
+    <form id="uploadForm">
+      <div class="upload-area">
+        <input type="file" id="imageUpload" accept="image/*" required />
+        <label for="imageUpload">Click here to upload an image 📁</label>
+      </div>
+      <img id="preview" src="" alt="Preview" />
+      <div>
+        <button type="submit">🔍 Predict Disease</button>
+        <button type="button" id="clearBtn" class="secondary">Clear</button>
+      </div>
+    </form>
+
+    <div class="result-box" id="resultBox"></div>
+
+    <!-- CHATBOT UI -->
+    <div id="chatContainer">
+      <h3 style="margin:6px 0 10px 0">🤖 Crop Assistant Chatbot</h3>
+      <div id="chatBox"></div>
+
+      <div class="controls">
+        <input type="text" id="chatInput" placeholder="Type your question or speak..." />
+        <button id="sendBtn">Send</button>
+        <button id="recStart" title="Start speaking">🎤</button>
+        <button id="recStop" disabled title="Stop listening">⏹</button>
+        <button id="speechStop" title="Stop bot speaking">🔇</button>
+      </div>
+      <div class="status" id="status"></div>
+    </div>
+  </div>
+
+  <script>
+    const imageInput = document.getElementById("imageUpload");
+    const preview = document.getElementById("preview");
+    const resultBox = document.getElementById("resultBox");
+    const chatContainer = document.getElementById("chatContainer");
+    const chatBox = document.getElementById("chatBox");
+    const chatInput = document.getElementById("chatInput");
+    const sendBtn = document.getElementById("sendBtn");
+    const recStart = document.getElementById("recStart");
+    const recStop = document.getElementById("recStop");
+    const speechStop = document.getElementById("speechStop");
+    const statusEl = document.getElementById("status");
+    const clearBtn = document.getElementById("clearBtn");
+
+    let recognition = null;
+    let recognizing = false;
+    let currentUtterance = null;
+
+    // Speech recognition setup
+    if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      recognition = new SpeechRecognition();
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.lang = 'en-US';
+
+      recognition.onstart = () => { recognizing = true; statusEl.innerText = "🎙 Listening..."; recStop.disabled = false; };
+      recognition.onend = () => { recognizing = false; statusEl.innerText = ""; recStop.disabled = true; };
+      recognition.onerror = (event) => { statusEl.innerText = "Error: " + event.error; recStop.disabled = true; };
+
+      recognition.onresult = (event) => {
+        const transcript = event.results[0][0].transcript;
+        chatInput.value = transcript; // fill textbox, do NOT auto-send
+      };
+    } else {
+      recStart.disabled = true;
+      statusEl.innerText = "Speech recognition not supported in this browser.";
+    }
+
+    // Image preview
+    imageInput.addEventListener("change", () => {
+      const file = imageInput.files[0];
+      if (file) {
+        preview.src = URL.createObjectURL(file);
+        preview.style.display = "block";
+        resultBox.style.display = "none";
+      }
+    });
+
+    // Clear button
+    clearBtn.addEventListener("click", () => {
+      imageInput.value = "";
+      preview.src = "";
+      preview.style.display = "none";
+      resultBox.style.display = "none";
+      chatContainer.style.display = "none";
+      chatBox.innerHTML = "";
+      chatInput.value = "";
+      statusEl.innerText = "";
+      if (recognition && recognizing) recognition.stop();
+      if (currentUtterance) speechSynthesis.cancel();
+      currentUtterance = null;
+    });
+
+    // Form submit
+    document.getElementById("uploadForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const file = imageInput.files[0];
+      if (!file) return alert("Please select an image.");
+
+      const formData = new FormData();
+      formData.append("image", file);
+
+      resultBox.style.display = "block";
+      resultBox.textContent = "Analyzing image... please wait 🌿";
+
+      try {
+        const res = await fetch("/predict", { method: "POST", body: formData });
+        if (!res.ok) throw new Error("Server returned " + res.status);
+        const data = await res.json();
+
+        resultBox.innerHTML = `
+          <div><strong>🌾 Disease:</strong> ${escapeHtml(data.disease)}</div>
+          <div><strong>🔬 Confidence:</strong> ${escapeHtml(String(data.confidence))}%</div>
+          <div style="margin-top:8px;"><strong>💡 Solution:</strong> ${escapeHtml(data.solution)}</div>
+        `;
+
+        chatContainer.style.display = "block";
+        const botMsg = `Prediction: ${data.disease} (${data.confidence}%). ${data.solution}`;
+        appendBotMessage(botMsg);
+        speakText(botMsg);
+      } catch (err) {
+        resultBox.textContent = "Analysis failed: " + err.message;
+      }
+    });
+
+    // Chat functions
+    sendBtn.addEventListener("click", async () => {
+      const text = chatInput.value.trim();
+      if (!text) return;
+      appendUserMessage(text);
+      chatInput.value = "";
+      statusEl.innerText = "Thinking...";
+      try {
+        const r = await fetch("/chat", {
+          method: "POST",
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({message: text})
+        });
+        if (!r.ok) throw new Error("Chat error " + r.status);
+        const j = await r.json();
+        const reply = j.reply || j.text || "No reply";
+        appendBotMessage(reply);
+        statusEl.innerText = "";
+        speakText(reply);
+      } catch (err) {
+        statusEl.innerText = "Error: " + err.message;
+        appendBotMessage("⚠ Error contacting server: " + err.message);
+      }
+    });
+
+    chatInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        sendBtn.click();
+      }
+    });
+
+    function appendUserMessage(text) {
+      const el = document.createElement("div");
+      el.className = "msg user";
+      el.innerHTML = `<div style="display:inline-block;background:#e8f5e9;padding:8px;border-radius:8px;">${escapeHtml(text)}</div>`;
+      chatBox.appendChild(el);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function appendBotMessage(text) {
+      const el = document.createElement("div");
+      el.className = "msg bot";
+      el.innerHTML = `<div style="display:inline-block;background:#fffbe6;padding:8px;border-radius:8px;border:1px solid #dfe7dc;">${escapeHtml(text)}</div>`;
+      chatBox.appendChild(el);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    // Voice recognition buttons
+    recStart.addEventListener("click", () => { if(recognition && !recognizing) recognition.start(); });
+    recStop.addEventListener("click", () => { if(recognition && recognizing) recognition.stop(); });
+
+    // Stop bot speech
+    speechStop.addEventListener("click", () => { if(speechSynthesis.speaking) speechSynthesis.cancel(); });
+
+    // Speech synthesis function with text cleaning
+    function speakText(text) {
+      if (!('speechSynthesis' in window)) return;
+      if (speechSynthesis.speaking) speechSynthesis.cancel();
+
+      // Clean text to avoid speaking special characters like underscores
+      const cleanedText = text.replace(/_+/g, ' ').replace(/[*^~`]/g, '');
+
+      currentUtterance = new SpeechSynthesisUtterance(cleanedText);
+      currentUtterance.lang = 'en-US';
+      currentUtterance.pitch = 1;
+      currentUtterance.rate = 1;
+
+      currentUtterance.onend = () => { currentUtterance = null; };
+      currentUtterance.onerror = () => { currentUtterance = null; };
+
+      speechSynthesis.speak(currentUtterance);
+    }
+
+    function escapeHtml(unsafe) {
+      return unsafe
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+    }
+  </script>
+</body>
+</html>
